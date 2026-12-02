@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Комната — чертёж</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Нарисуйте комнату</h1>
+    <p class="hint">Тапайте по углам комнаты по порядку. Минимум 3 точки.</p>
+  </header>
+
+  <canvas id="canvas"></canvas>
+
+  <div class="panel">
+    <div class="metrics">
+      <div><span>Площадь:</span> <b id="area">0.00</b> м²</div>
+      <div><span>Периметр:</span> <b id="perimeter">0.00</b> м</div>
+      <div><span>Точек:</span> <b id="points">0</b></div>
+    </div>
+
+    <div class="scale">
+      <label>Масштаб: 1 м = <input id="pxPerMeter" type="number" value="50" min="10" max="200" step="5"> px</label>
+    </div>
+
+    <div class="buttons">
+      <button id="undo" class="secondary">↶ Отменить</button>
+      <button id="reset" class="secondary">🗑 Сброс</button>
+      <button id="done" class="primary">✅ Готово</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
