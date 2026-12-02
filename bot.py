@@ -7,7 +7,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import (
-    Message, CallbackQuery, ReplyKeyboardRemove, BufferedInputFile,
+    Message, CallbackQuery, ReplyKeyboardRemove, BufferedInputFile, PhotoSize,
 )
 
 from config import BOT_TOKEN
@@ -15,9 +15,10 @@ from materials import MATERIALS
 from profiles import CEILING_PROFILES, CURTAIN_PROFILES
 from prices import CEILING_TYPES, STANDARD_CORNERS
 from estimate import build_estimate
+from ocr import recognize_image, guess_rectangle
 from keyboards import (
     skip_kb, kb_ceiling_type, kb_materials, kb_ceiling_profile,
-    kb_curtain_profile, kb_yesno, kb_confirm, kb_draw_room,
+    kb_curtain_profile, kb_yesno, kb_confirm, kb_dimensions, kb_ocr_confirm,
 )
 
 log = logging.getLogger("ceiling_bot.bot")
@@ -33,6 +34,7 @@ class Form(StatesGroup):
     material = State()
     ceiling_profile = State()
     dimensions = State()
+    waiting_photo = State()
     corners = State()
     pipes = State()
     spots = State()
@@ -53,7 +55,7 @@ def to_float(text: str) -> float:
     return float(text.replace(",", ".").strip())
 
 
-async def parse_int(message: Message) -> int | None:
+async def parse_int(message: Message):
     txt = (message.text or "").lower().strip()
     if txt in ("⏭ пропустить", "пропустить", "0", ""):
         return 0
@@ -64,7 +66,7 @@ async def parse_int(message: Message) -> int | None:
         return None
 
 
-async def parse_float(message: Message) -> float | None:
+async def parse_float(message: Message):
     txt = (message.text or "").lower().strip()
     if txt in ("⏭ пропустить", "пропустить", "0", ""):
         return 0.0
@@ -149,15 +151,17 @@ async def cb_ceiling_profile(cb: CallbackQuery, state: FSMContext):
         f"✅ Профиль: <b>{p['emoji']} {p['name']}</b> · {p['price']} ₽/м\n\n"
         f"{progress(4)}\n\n"
         "Теперь <b>размеры комнаты</b>.\n"
-        "Нарисуйте комнату в мини-приложении — площадь и периметр посчитаются сами.\n"
-        "Или введите вручную."
+        "Можно:\n"
+        "• 📐 нарисовать комнату\n"
+        "• 📷 загрузить фото чертежа — распознаю размеры\n"
+        "• ✍️ ввести вручную"
     )
-    await cb.message.answer("Выберите способ:", reply_markup=kb_draw_room())
+    await cb.message.answer("Выберите способ:", reply_markup=kb_dimensions())
     await state.set_state(Form.dimensions)
     await cb.answer()
 
 
-# ---------- Шаг 4a: WebApp присылает данные ----------
+# ---------- Шаг 4: WebApp ----------
 @dp.message(F.web_app_data)
 async def on_webapp_data(message: Message, state: FSMContext):
     try:
@@ -182,7 +186,101 @@ async def on_webapp_data(message: Message, state: FSMContext):
     await state.set_state(Form.corners)
 
 
-# ---------- Шаг 4b: ручной ввод ----------
+# ---------- Шаг 4: фото ----------
+@dp.callback_query(F.data == "upload_photo", Form.dimensions)
+async def cb_upload_photo(cb: CallbackQuery, state: FSMContext):
+    await cb.message.edit_text(
+        "📷 Пришлите <b>фото чертежа</b> одним сообщением.\n\n"
+        "Лучше всего работает, если на чертеже подписаны размеры "
+        "(например, «3.5 м» или «3500 мм»).\n"
+        "Если размеров нет — попробую найти числа, но точность ниже."
+    )
+    await state.set_state(Form.waiting_photo)
+    await cb.answer()
+
+
+@dp.message(Form.waiting_photo, F.photo)
+async def on_plan_photo(message: Message, state: FSMContext):
+    photo: PhotoSize = message.photo[-1]
+    file = await bot.get_file(photo.file_id)
+    buf = await bot.download_file(file.file_path)
+
+    await message.answer("🔍 Распознаю чертёж...")
+    result = await recognize_image(buf.read(), filename="plan.jpg")
+
+    if not result["ok"]:
+        await message.answer(
+            f"⚠️ Не удалось распознать фото: <code>{result['error']}</code>\n\n"
+            "Попробуйте другое фото или введите размеры вручную.",
+            reply_markup=kb_dimensions(),
+        )
+        await state.set_state(Form.dimensions)
+        return
+
+    text_preview = (result["text"] or "")[:500].strip()
+    numbers = result["numbers_m"]
+
+    if not numbers:
+        await message.answer(
+            "😔 На фото не нашёл размеров.\n\n"
+            f"<i>Распознанный текст:</i>\n<code>{text_preview or '(пусто)'}</code>\n\n"
+            "Введите размеры вручную или нарисуйте комнату.",
+            reply_markup=kb_dimensions(),
+        )
+        await state.set_state(Form.dimensions)
+        return
+
+    rect = guess_rectangle(numbers)
+    if rect:
+        area, perimeter, a, b = rect
+        await state.update_data(area=area, perimeter=perimeter, ocr_numbers=numbers)
+        await message.answer(
+            f"🔍 <b>Распознал размеры</b>\n\n"
+            f"Найдены числа (м): <code>{', '.join(map(str, numbers[:8]))}</code>\n\n"
+            f"Похоже на прямоугольник <b>{a:g} × {b:g} м</b>:\n"
+            f"📐 Площадь: <b>{area:g} м²</b>\n"
+            f"📏 Периметр: <b>{perimeter:g} м</b>\n\n"
+            "Всё верно?",
+            reply_markup=kb_ocr_confirm(area, perimeter),
+        )
+        await state.set_state(Form.dimensions)
+    else:
+        await state.update_data(ocr_numbers=numbers)
+        await message.answer(
+            f"🔍 <b>Распознал числа (м):</b>\n<code>{', '.join(map(str, numbers[:10]))}</code>\n\n"
+            "Не смог автоматически определить длину и ширину.\n"
+            "Введите <b>площадь и периметр</b> вручную через запятую, "
+            "например: <code>18.5, 17</code>",
+        )
+        await state.set_state(Form.dimensions)
+
+
+@dp.message(Form.waiting_photo)
+async def on_waiting_photo_not_photo(message: Message, state: FSMContext):
+    await message.answer(
+        "Это не фото. Пришлите <b>фото чертежа</b> или нажмите «Отмена».",
+        reply_markup=kb_dimensions(),
+    )
+
+
+@dp.callback_query(F.data.startswith("ocr_ok:"), Form.dimensions)
+async def cb_ocr_ok(cb: CallbackQuery, state: FSMContext):
+    _, area_s, perim_s = cb.data.split(":")
+    area = float(area_s)
+    perimeter = float(perim_s)
+    await state.update_data(area=area, perimeter=perimeter)
+    await cb.message.edit_text(
+        f"✅ Площадь: <b>{area:g} м²</b>, периметр: <b>{perimeter:g} м</b>\n\n"
+        f"{progress(5)}\n\n"
+        f"Сколько <b>углов</b> в комнате?\n"
+        f"<i>Первые {STANDARD_CORNERS} — стандарт. Доплата только за углы сверх {STANDARD_CORNERS}.</i>",
+        reply_markup=skip_kb(),
+    )
+    await state.set_state(Form.corners)
+    await cb.answer()
+
+
+# ---------- Шаг 4: ручной ввод ----------
 @dp.callback_query(F.data == "manual_dims", Form.dimensions)
 async def cb_manual_dims(cb: CallbackQuery, state: FSMContext):
     await cb.message.edit_text(

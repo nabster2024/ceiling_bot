@@ -1,5 +1,4 @@
 # prices.py
-
 CEILING_TYPES = {
     "regular":  {"name": "Обычный", "extra_per_m2": 0,   "emoji": "▫️", "desc": "Классический потолок"},
     "shadow":   {"name": "Теневой", "extra_per_m2": 400, "emoji": "🌑", "desc": "Скрытый профиль, тень по периметру"},

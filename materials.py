@@ -1,6 +1,4 @@
 # materials.py
-# Цены за 1 м². Редактируй свободно.
-
 MATERIALS = {
     "msd_standard":  {"name": "MSD Standard (мат)",  "price": 350,  "desc": "Матовое, ширина до 5 м", "emoji": "🧵"},
     "msd_premium":   {"name": "MSD Premium (мат)",   "price": 550,  "desc": "Премиум матовое",         "emoji": "🧶"},

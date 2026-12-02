@@ -6,7 +6,6 @@ from prices import CEILING_TYPES, WORKS, STANDARD_CORNERS, MIN_ORDER
 
 
 def build_estimate(data: dict) -> tuple[dict, str, str]:
-    """Возвращает (summary, html_text, file_text)."""
     mat = MATERIALS[data["material"]]
     ctype = CEILING_TYPES[data["ceiling_type"]]
     profile = CEILING_PROFILES[data["ceiling_profile"]]
@@ -48,7 +47,6 @@ def build_estimate(data: dict) -> tuple[dict, str, str]:
     )
     total = max(subtotal, MIN_ORDER)
 
-    # ---------- HTML для Telegram ----------
     h = []
     h.append("🧾 <b>СМЕТА: НАТЯЖНОЙ ПОТОЛОК</b>")
     h.append(f"<i>{datetime.now():%d.%m.%Y %H:%M}</i>")
@@ -88,7 +86,6 @@ def build_estimate(data: dict) -> tuple[dict, str, str]:
         h.append(f"<i>Применён минимальный заказ {MIN_ORDER:,} ₽</i>")
     html_text = "\n".join(h).replace(",", " ")
 
-    # ---------- Текст для файла ----------
     f = []
     f.append("=" * 50)
     f.append("            СМЕТА: НАТЯЖНОЙ ПОТОЛОК")

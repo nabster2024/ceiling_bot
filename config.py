@@ -4,13 +4,13 @@ from dotenv import load_dotenv
 load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
-WEBAPP_HOST = os.getenv("WEBAPP_HOST", "0.0.0.0")
-WEBAPP_PORT = int(os.getenv("WEBAPP_PORT", "8080"))
+OCR_API_KEY = os.getenv("OCR_API_KEY", "helloworld")
 
-# На Render автоматически задаётся RENDER_EXTERNAL_URL — используем его.
+WEBAPP_HOST = os.getenv("WEBAPP_HOST", "0.0.0.0")
+WEBAPP_PORT = int(os.getenv("PORT") or os.getenv("WEBAPP_PORT") or "8080")
+
 _base = os.getenv("RENDER_EXTERNAL_URL") or os.getenv("WEBAPP_URL") or ""
 
-# Нормализуем: нужен полный URL до index.html
 if _base:
     _base = _base.rstrip("/")
     if _base.endswith("/webapp"):

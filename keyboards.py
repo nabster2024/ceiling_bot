@@ -69,14 +69,22 @@ def kb_confirm():
     ])
 
 
-def kb_draw_room():
-    """Кнопка открытия WebApp-рисовалки + ручной ввод."""
+def kb_dimensions():
     rows = []
     if WEBAPP_URL:
         rows.append([InlineKeyboardButton(
             text="📐 Нарисовать комнату",
             web_app=WebAppInfo(url=WEBAPP_URL),
         )])
+    rows.append([InlineKeyboardButton(text="📷 Загрузить фото чертежа", callback_data="upload_photo")])
     rows.append([InlineKeyboardButton(text="✍️ Ввести вручную", callback_data="manual_dims")])
     rows.append([InlineKeyboardButton(text="❌ Отмена", callback_data="cancel")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def kb_ocr_confirm(area: float, perimeter: float):
+    return ikb([
+        [("✅ Верно, продолжить", f"ocr_ok:{area}:{perimeter}")],
+        [("✏️ Исправить вручную", "manual_dims")],
+        [("❌ Отмена", "cancel")],
+    ])

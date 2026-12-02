@@ -1,6 +1,4 @@
 # profiles.py
-# Цена за пог. метр.
-
 CEILING_PROFILES = {
     "standart":  {"name": "Стандарт (ПВХ)", "price": 450,  "emoji": "⬜"},
     "euro":      {"name": "Евро (алюм.)",    "price": 750,  "emoji": "🔲"},

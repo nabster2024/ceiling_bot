@@ -9,6 +9,8 @@ services:
     envVars:
       - key: BOT_TOKEN
         sync: false
+      - key: OCR_API_KEY
+        sync: false
       - key: WEBAPP_HOST
         value: 0.0.0.0
       - key: WEBAPP_PORT
