@@ -1,16 +1,17 @@
 # bot.py
-import json
 import logging
-from aiogram import Bot, Dispatcher, F
+from aiogram import Bot, Dispatcher, F, BaseMiddleware
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import (
-    Message, CallbackQuery, ReplyKeyboardRemove, BufferedInputFile, PhotoSize,
+    Message, CallbackQuery, ReplyKeyboardRemove, BufferedInputFile,
+    PhotoSize, TelegramObject,
 )
 
 from config import BOT_TOKEN
+from access import is_allowed, DENIED_TEXT
 from materials import MATERIALS
 from profiles import CEILING_PROFILES, CURTAIN_PROFILES
 from prices import CEILING_TYPES, STANDARD_CORNERS
@@ -29,6 +30,31 @@ dp = Dispatcher(storage=MemoryStorage())
 TOTAL_STEPS = 11
 
 
+# ---------- Whitelist middleware ----------
+class AccessMiddleware(BaseMiddleware):
+    async def __call__(self, handler, event: TelegramObject, data: dict):
+        user = data.get("event_from_user")
+        if user is None:
+            return await handler(event, data)
+
+        if not is_allowed(user_id=user.id, username=user.username):
+            try:
+                if getattr(event, "message", None):
+                    await event.message.answer(DENIED_TEXT)
+                elif hasattr(event, "answer"):
+                    await event.answer(DENIED_TEXT, show_alert=True)
+            except Exception:
+                pass
+            log.warning("Access denied: id=%s username=%s", user.id, user.username)
+            return
+        return await handler(event, data)
+
+
+dp.message.middleware(AccessMiddleware())
+dp.callback_query.middleware(AccessMiddleware())
+
+
+# ---------- FSM ----------
 class Form(StatesGroup):
     ceiling_type = State()
     material = State()
@@ -96,6 +122,16 @@ async def cancel(message: Message, state: FSMContext):
                          reply_markup=ReplyKeyboardRemove())
 
 
+@dp.message(Command("whoami"))
+async def whoami(message: Message):
+    u = message.from_user
+    await message.answer(
+        f"id: <code>{u.id}</code>\n"
+        f"username: <code>@{u.username or '—'}</code>\n"
+        f"full name: {u.full_name}"
+    )
+
+
 @dp.callback_query(F.data == "cancel")
 async def cb_cancel(cb: CallbackQuery, state: FSMContext):
     await state.clear()
@@ -151,39 +187,11 @@ async def cb_ceiling_profile(cb: CallbackQuery, state: FSMContext):
         f"✅ Профиль: <b>{p['emoji']} {p['name']}</b> · {p['price']} ₽/м\n\n"
         f"{progress(4)}\n\n"
         "Теперь <b>размеры комнаты</b>.\n"
-        "Можно:\n"
-        "• 📐 нарисовать комнату\n"
-        "• 📷 загрузить фото чертежа — распознаю размеры\n"
-        "• ✍️ ввести вручную"
+        "Можно загрузить фото чертежа или ввести вручную."
     )
     await cb.message.answer("Выберите способ:", reply_markup=kb_dimensions())
     await state.set_state(Form.dimensions)
     await cb.answer()
-
-
-# ---------- Шаг 4: WebApp ----------
-@dp.message(F.web_app_data)
-async def on_webapp_data(message: Message, state: FSMContext):
-    try:
-        payload = json.loads(message.web_app_data.data)
-        area = float(payload["area"])
-        perimeter = float(payload["perimeter"])
-        points = payload.get("points", [])
-    except Exception as e:
-        await message.answer(f"⚠️ Не удалось разобрать данные: {e}")
-        return
-
-    await state.update_data(area=area, perimeter=perimeter, room_points=points)
-    await message.answer(
-        f"✅ Комната нарисована!\n"
-        f"📐 Площадь: <b>{area:.2f} м²</b>\n"
-        f"📏 Периметр: <b>{perimeter:.2f} м</b>\n\n"
-        f"{progress(5)}\n\n"
-        f"Сколько <b>углов</b> в комнате?\n"
-        f"<i>Первые {STANDARD_CORNERS} — стандарт. Доплата только за углы сверх {STANDARD_CORNERS}.</i>",
-        reply_markup=skip_kb(),
-    )
-    await state.set_state(Form.corners)
 
 
 # ---------- Шаг 4: фото ----------
@@ -192,8 +200,7 @@ async def cb_upload_photo(cb: CallbackQuery, state: FSMContext):
     await cb.message.edit_text(
         "📷 Пришлите <b>фото чертежа</b> одним сообщением.\n\n"
         "Лучше всего работает, если на чертеже подписаны размеры "
-        "(например, «3.5 м» или «3500 мм»).\n"
-        "Если размеров нет — попробую найти числа, но точность ниже."
+        "(например, «3.5 м» или «3500 мм»)."
     )
     await state.set_state(Form.waiting_photo)
     await cb.answer()
@@ -224,7 +231,7 @@ async def on_plan_photo(message: Message, state: FSMContext):
         await message.answer(
             "😔 На фото не нашёл размеров.\n\n"
             f"<i>Распознанный текст:</i>\n<code>{text_preview or '(пусто)'}</code>\n\n"
-            "Введите размеры вручную или нарисуйте комнату.",
+            "Введите размеры вручную.",
             reply_markup=kb_dimensions(),
         )
         await state.set_state(Form.dimensions)

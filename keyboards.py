@@ -1,12 +1,11 @@
 # keyboards.py
 from aiogram.types import (
     InlineKeyboardMarkup, InlineKeyboardButton,
-    ReplyKeyboardMarkup, KeyboardButton, WebAppInfo,
+    ReplyKeyboardMarkup, KeyboardButton,
 )
 from materials import MATERIALS
 from profiles import CEILING_PROFILES, CURTAIN_PROFILES
 from prices import CEILING_TYPES
-from config import WEBAPP_URL
 
 
 def ikb(rows):
@@ -70,16 +69,12 @@ def kb_confirm():
 
 
 def kb_dimensions():
-    rows = []
-    if WEBAPP_URL:
-        rows.append([InlineKeyboardButton(
-            text="📐 Нарисовать комнату",
-            web_app=WebAppInfo(url=WEBAPP_URL),
-        )])
-    rows.append([InlineKeyboardButton(text="📷 Загрузить фото чертежа", callback_data="upload_photo")])
-    rows.append([InlineKeyboardButton(text="✍️ Ввести вручную", callback_data="manual_dims")])
-    rows.append([InlineKeyboardButton(text="❌ Отмена", callback_data="cancel")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    """Только фото и ручной ввод — без WebApp."""
+    return ikb([
+        [("📷 Загрузить фото чертежа", "upload_photo")],
+        [("✍️ Ввести вручную", "manual_dims")],
+        [("❌ Отмена", "cancel")],
+    ])
 
 
 def kb_ocr_confirm(area: float, perimeter: float):

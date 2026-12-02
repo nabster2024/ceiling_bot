@@ -5,19 +5,3 @@ load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 OCR_API_KEY = os.getenv("OCR_API_KEY", "helloworld")
-
-WEBAPP_HOST = os.getenv("WEBAPP_HOST", "0.0.0.0")
-WEBAPP_PORT = int(os.getenv("PORT") or os.getenv("WEBAPP_PORT") or "8080")
-
-_base = os.getenv("RENDER_EXTERNAL_URL") or os.getenv("WEBAPP_URL") or ""
-
-if _base:
-    _base = _base.rstrip("/")
-    if _base.endswith("/webapp"):
-        WEBAPP_URL = f"{_base}/index.html"
-    elif _base.endswith("/webapp/index.html"):
-        WEBAPP_URL = _base
-    else:
-        WEBAPP_URL = f"{_base}/webapp/index.html"
-else:
-    WEBAPP_URL = ""
